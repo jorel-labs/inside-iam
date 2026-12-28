@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Une matinée au support IAM</title>
+<meta name="description" content="Simulation gratuite pour apprendre l’IAM : réponds au téléphone, enquête, décide. Quatre matinées, trois niveaux, en français et en anglais.">
+<meta property="og:title" content="Une matinée au support IAM">
+<meta property="og:description" content="Réponds au téléphone, enquête, décide. Quatre matinées, trois niveaux. Gratuit.">
+<meta property="og:image" content="https://jorel-labs.github.io/inside-iam/apercu.png">
+<meta property="og:url" content="https://jorel-labs.github.io/inside-iam/simulation/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="claude:search" content="Simulation jouable de support IAM, en français et en anglais : téléphone qui sonne, mails, tchat, tickets, annuaire et journaux. Quatre matinées (support, coffre PAM, revue des accès, compte piraté), trois niveaux, bilan commenté, carte de score à partager et guide du formateur. Personnages en papier découpé. Aussi appelée TP immersif ou jeu sérieux.">
+<link rel="stylesheet" href="../polices/polices.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#efe5cf,#141a35);--carte:light-dark(#fffdf8,#1f2748);--ink:light-dark(#2a1d18,#f6efe0);--doux:light-dark(#6b5a50,#b9b6cc);--trait:light-dark(#d8ccb4,#3a4470);--navy:light-dark(#26315f,#0d1228);--act:light-dark(#26315f,#f6cf55);--surAct:light-dark(#fff,#2a1d18);--moutarde:#f6cf55;--ok:light-dark(#cfe8d5,#1f4a3a);--ko:light-dark(#ffd9c9,#5a2a22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;margin:0}
+p{margin:0 0 10px}button,select,input{font:inherit;color:inherit}[hidden]{display:none!important}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:1.5px solid var(--trait);background:var(--carte);padding:9px 15px;text-align:start}
+button.p{background:var(--act);color:var(--surAct);border-color:var(--act);font-weight:600}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid #ec7a4f;outline-offset:2px}
+select,input{min-height:44px;border-radius:10px;border:1.5px solid var(--trait);background:var(--carte);padding:8px 10px;width:100%}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#accueil .tete{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);background:var(--navy);color:#fff}
+#accueil .img{background:#3f9f9a url(p/bureau.webp) center/cover;min-height:230px}
+#accueil .t{padding:clamp(22px,4vw,52px)}#accueil h1{font-size:clamp(34px,5vw,52px);line-height:1.05;margin-bottom:14px}
+#accueil .t p{max-width:56ch}#accueil .t button{background:transparent;color:#fff;border-color:#8d96c4;margin:6px 6px 0 0}
+#accueil section{max-width:1240px;margin:auto;padding:26px 18px 0}#accueil h2{font-size:26px;margin-bottom:12px}
+.choix{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.choix.n{grid-template-columns:repeat(3,minmax(0,1fr))}
+.choix button{display:flex;flex-direction:column;padding:0;overflow:hidden;border-width:3px;border-radius:18px;height:100%}
+.choix button[aria-pressed=true]{border-color:#ec7a4f}.choix i{display:block;height:128px;background:#3f9f9a bottom center/auto 118px no-repeat;width:100%}
+.choix button[aria-pressed=true] i{background-color:#ec7a4f}.choix span{padding:12px 14px 14px;display:grid;gap:4px}.choix b{font:700 19px/1.15 "Space Grotesk",sans-serif}
+.go{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-bottom:40px!important}.go .p{background:#f6cf55;border-color:#f6cf55;color:#2a1d18;font-size:19px;padding:14px 26px}
+.attente{flex:1 1 100%;max-width:520px;display:grid;gap:12px;justify-items:start}#barre-son{width:100%;height:14px;border-radius:7px;background:var(--trait);overflow:hidden}#barre-son i{display:block;height:100%;background:#ec7a4f;transition:width .2s}#pct-son{font-variant-numeric:tabular-nums}
+@media(max-width:860px){.choix{grid-template-columns:repeat(2,minmax(0,1fr))}.choix.n{grid-template-columns:minmax(0,1fr)}#accueil .tete{grid-template-columns:minmax(0,1fr)}#accueil .img{order:-1;min-height:190px}}
+@media(max-width:420px){.choix i{height:104px;background-size:auto 96px}.choix b{font-size:17px}}
+</style>
+<main id="accueil"></main>
+
+<style>
+#poste header b,#poste header span{white-space:nowrap}#poste header{background:var(--navy);color:#fff;display:flex;align-items:center;gap:10px 16px;padding:10px 18px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+#poste header b{font:700 24px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}#poste header span{flex:1}
+#poste header button{background:transparent;color:#fff;border-color:#8d96c4}
+.grille{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;padding:18px;max-width:1240px;margin:auto;align-items:start}
+#tel{background:var(--carte);border-radius:20px;overflow:hidden;position:sticky;top:84px}
+#tel .h{background:#3f9f9a;height:210px;display:flex;align-items:flex-end;justify-content:center;position:relative}
+#tel .h.sonne{background:#ec7a4f}#tel .h.sonne img{animation:tr .5s infinite}
+#tel .h img{height:196px}#tel .h.parle img{animation:pa .42s ease-in-out infinite}
+@keyframes tr{0%,100%{transform:rotate(-2.5deg)}50%{transform:rotate(2.5deg)}}@keyframes pa{50%{transform:translateY(-4px)}}
+#tel .c{padding:16px;display:grid;gap:10px}#tel .c h2{font-size:21px}#tel .num{color:var(--doux);font-size:14px}
+#dit{background:var(--bg);border-radius:14px;padding:12px 14px;min-height:76px}
+.ong{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.ong button[aria-selected=true]{background:var(--act);color:var(--surAct);border-color:var(--act)}
+.pt{display:inline-block;background:#ec7a4f;color:#2a1d18;border-radius:20px;padding:0 8px;font-size:14px;font-weight:600;margin-left:6px}
+.carte{background:var(--carte);border-radius:18px;padding:18px 20px;margin-bottom:14px}.carte h3{font-size:20px;margin-bottom:8px}
+.lg{color:var(--doux);font-size:14px}.rang{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#avis{position:fixed;right:16px;bottom:16px;z-index:9;display:grid;gap:8px;max-width:min(360px,calc(100vw - 32px))}
+#avis{pointer-events:none}@media(max-width:860px){#avis{top:74px;bottom:auto;left:16px}}
+#avis div{background:var(--navy);color:#fff;border-radius:14px;padding:12px 16px;border:1.5px solid #8d96c4;animation:gl .35s}@keyframes gl{from{transform:translateY(20px);opacity:0}}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:0}dt{color:var(--doux)}dd{margin:0}
+.b{background:var(--bg);border-radius:14px;padding:10px 14px;margin:8px 0;max-width:85%}.b.moi{margin-left:auto;background:var(--ok)}
+.j{font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere;padding:7px 0;border-bottom:1px solid var(--trait)}.j b{display:inline-block;margin-right:8px}
+label{display:grid;gap:4px;margin-top:10px;font-weight:600}fieldset{border:0;padding:0;margin:14px 0 0}legend{font-weight:600;padding:0 0 4px}.rd{display:flex;gap:10px;align-items:center;margin:0 0 6px;min-height:44px;padding:8px 12px;border:1.5px solid var(--trait);border-radius:12px;font-weight:400;cursor:pointer}.rd input{width:20px;height:20px;min-height:0;flex:none;margin:0;accent-color:#ec7a4f}.rd:has(:checked){border-color:#ec7a4f;background:var(--bg)}
+@media(max-width:860px){.grille{grid-template-columns:minmax(0,1fr);padding:12px}#tel{position:static}#tel.repos .h{display:none}#tel .h{height:150px}#tel .h img{height:140px}}
+</style>
+<div id="poste" hidden>
+<header><b id="heure">09:00</b><span id="reste"></span><button data-a="debat" id="b-debat" hidden></button><button data-a="son" id="b-son"></button><button data-a="pause" id="b-pause"></button></header>
+<div class="grille">
+<section id="tel" aria-label="Téléphone" aria-live="polite"></section>
+<section><div class="ong" role="tablist" id="ong"></div><div id="vue"></div></section>
+</div>
+</div>
+<style>
+#appel{position:fixed;inset:0;z-index:8;display:grid;place-items:center;padding:16px;background:rgba(13,18,40,.72);overflow:auto}
+#appel .boite{background:#ec7a4f;color:#2a1d18;border-radius:28px;width:min(440px,100%);text-align:center;padding:22px 22px 24px;animation:ar .35s cubic-bezier(.2,1.5,.5,1)}
+@keyframes ar{from{transform:scale(.6) translateY(60px);opacity:0}}
+#appel svg{width:min(290px,80%);height:auto;display:block;margin:auto;overflow:visible}
+#appel h2{font-size:28px;margin:6px 0 2px}#appel p{margin:0 0 16px;font-size:17px}
+#appel .tremble{transform-origin:150px 150px;animation:tb 1.1s infinite}
+@keyframes tb{0%,60%,100%{transform:none}5%,15%,25%,35%,45%,55%{transform:rotate(-4deg) translateY(-3px)}10%,20%,30%,40%,50%{transform:rotate(4deg) translateY(-3px)}}
+#appel .onde{fill:none;stroke:#fff3df;stroke-width:7;stroke-linecap:round;opacity:0;animation:on 1.1s infinite}#appel .o2{animation-delay:.15s}#appel .o3{animation-delay:.3s}
+@keyframes on{15%{opacity:1}60%,100%{opacity:0}}
+#appel .comb{transition:transform .4s;transform-origin:150px 90px}#appel .leve .tremble,#appel .leve .onde{animation:none}#appel .leve .comb{transform:translate(20px,-60px) rotate(-22deg)}
+#appel .voyant{animation:cl .5s steps(2) infinite}@keyframes cl{50%{fill:#fff3df}}
+#appel button{width:100%;text-align:center}#appel .vert{background:#1f7a4d;color:#fff;border:0;font-weight:600;font-size:21px;padding:16px;border-radius:18px;animation:ba 1.1s infinite}
+@keyframes ba{50%{box-shadow:0 0 0 10px rgba(255,255,255,.28)}}#appel .plus{background:transparent;border-color:#7d3a22;margin-top:10px}
+@media(prefers-reduced-motion:reduce){#appel .onde{opacity:1}}
+</style>
+<div id="appel" role="dialog" aria-modal="true" aria-labelledby="ap-nom" hidden><div class="boite">
+<svg viewBox="0 0 300 220"  aria-hidden="true">
+<path class="onde" d="M52 92q-16-26 0-52"/><path class="onde o2" d="M32 102q-24-36 0-72"/><path class="onde o3" d="M12 112q-32-46 0-92"/>
+<path class="onde" d="M248 92q16-26 0-52"/><path class="onde o2" d="M268 102q24-36 0-72"/><path class="onde o3" d="M288 112q32-46 0-92"/>
+<g class="tremble"><path d="M74 96h152l26 100q2 14-12 14H60q-14 0-12-14z" fill="#1b2447"/><path d="M80 90h140l24 98q2 12-10 12H66q-12 0-10-12z" fill="#33407a"/>
+<rect x="112" y="108" width="76" height="24" rx="5" fill="#bfe3d8"/><circle class="voyant" cx="204" cy="120" r="7" fill="#f6cf55"/>
+<g fill="#fff3df"><rect x="106" y="142" width="24" height="13" rx="4"/><rect x="138" y="142" width="24" height="13" rx="4"/><rect x="170" y="142" width="24" height="13" rx="4"/><rect x="104" y="161" width="25" height="13" rx="4"/><rect x="138" y="161" width="24" height="13" rx="4"/><rect x="171" y="161" width="25" height="13" rx="4"/><rect x="102" y="180" width="26" height="13" rx="4"/><rect x="138" y="180" width="24" height="13" rx="4"/><rect x="172" y="180" width="26" height="13" rx="4"/></g>
+<g class="comb"><path d="M58 98q-8-46 30-52h124q38 6 30 52-1 8-10 8h-30q-9 0-10-9l-2-13h-80l-2 13q-1 9-10 9H68q-9 0-10-8z" fill="#c4502b"/><path d="M62 92q-5-38 28-42h120q33 4 28 42-1 7-8 7h-26q-7 0-8-7l-2-15H106l-2 15q-1 7-8 7H70q-7 0-8-7z" fill="#f6cf55"/></g></g></svg>
+<h2 id="ap-nom"></h2><p id="ap-num"></p><button class="vert" data-a="decroche" id="ap-oui"></button><button class="plus" data-a="laisse" id="ap-non"></button>
+</div></div>
+<div id="avis" role="status"></div>
+
+<style>
+#bilan{max-width:1000px;margin:auto;padding:0 18px 60px}#bilan .hd{background:#3f9f9a;color:#10302e;margin:0 calc(50% - 50vw);padding:36px max(18px,calc(50vw - 480px)) 0;display:flex;gap:24px;align-items:flex-end}
+#bilan .hd img{height:210px;flex:none}#bilan .hd div{padding-bottom:30px}#bilan h1{font-size:clamp(30px,5vw,46px)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:20px 0}.notes>div{background:var(--carte);border-radius:18px;padding:16px}.notes b{font:700 34px "Space Grotesk",sans-serif;display:block}
+.barre{height:10px;border-radius:9px;background:var(--trait);overflow:hidden}.barre i{display:block;height:100%;background:#3f9f9a}
+.pr{border-radius:14px;padding:12px 16px;margin:8px 0;background:var(--ko)}.pr.oui{background:var(--ok)}
+@media(max-width:600px){.notes{grid-template-columns:minmax(0,1fr)}#bilan .hd img{height:140px}}
+</style>
+<style>
+#carteS{width:100%;height:auto;display:block;border-radius:14px}.et{display:flex;gap:6px}.et button{font-size:26px;line-height:1;padding:8px 12px}.et button[aria-pressed=true]{background:#f6cf55;color:#2a1d18;border-color:#f6cf55}
+.dx{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:14px;margin-bottom:14px}.dx .carte{margin:0}
+#fiche .rang button[aria-pressed=true]{background:#f6cf55;color:#2a1d18;border-color:#f6cf55}#guide{max-width:960px;margin:auto;padding:26px 18px 60px}#guide h1{font-size:clamp(30px,5vw,44px);margin:18px 0 10px}#guide dl{grid-template-columns:minmax(0,150px) minmax(0,1fr)}
+#debat{position:fixed;inset:0;z-index:10;background:var(--navy);color:#fff;overflow:auto;padding:clamp(20px,6vw,80px)}#debat button{background:#f6cf55;color:#2a1d18;border:0;font-weight:600;padding:12px 22px}#debat h2{font-size:clamp(28px,5vw,52px);max-width:22ch;margin-bottom:24px}#debat li{font-size:clamp(20px,2.6vw,30px);line-height:1.35;margin:0 0 18px;max-width:34ch}
+.lien{display:inline-flex;align-items:center;min-height:44px;color:inherit;font-weight:600}details{margin:10px 0}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600;text-decoration:underline}
+@media(max-width:600px){#guide dl{grid-template-columns:minmax(0,1fr)}#guide dd{margin-bottom:8px}}@media print{#guide .rang{display:none}}
+</style>
+<main id="bilan" hidden></main><main id="guide" hidden></main><div id="debat" role="dialog" aria-modal="true" hidden></div>
+
+<script src="sons.js"></script>
+<script src="m-support.js"></script>
+<script src="m-pam.js"></script>
+<script src="m-revue.js"></script>
+<script src="m-pirate.js"></script>
+<script src="moteur.js"></script>
+</body>
+</html>
