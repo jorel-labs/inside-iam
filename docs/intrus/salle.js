@@ -44,7 +44,7 @@ function prise(url){const p={w:null,essai:0,mort:false,dis(x){if(p.w?.readyState
   w.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch{return}if(d[0]==='EVENT'&&d[2]){lot++;if(!vus.has(d[2].id))neufs++;vieux=Math.min(vieux,d[2].created_at);recu(d[2])}
    else if(d[0]==='OK')attend.get(d[1])?.(d[2]===true||/^duplicate/.test(d[3]||''));
    else if(d[0]==='EOSE'){if(d[1]==='s'){if(lot>=90&&neufs){pages=true;return demande(vieux)}if(pages){p.dis(['CLOSE','s']);p.dis(['REQ','d',{kinds:[GENRE],'#x':[sujet],since:sec()-600}])}}file=file.then(()=>{if(!lu){lu=true;info('');peint()}})}};
-  w.onclose=()=>{if(p.w!==w||p.mort)return;if(!ouverte())info('Connexion perdue. Je réessaie…');p.h=setTimeout(p.va,Math.min(2e4,1500*2**p.essai++))}},
+  w.onclose=()=>{if(p.w!==w||p.mort)return;if(lu&&!ouverte())info('Connexion perdue. Je réessaie…');p.h=setTimeout(p.va,Math.min(2e4,1500*2**p.essai++))}},
  fin(){p.mort=true;clearTimeout(p.h);try{p.w?.close()}catch{}}};return p}
 const ferme2=()=>{prises.forEach(p=>p.fin());prises=[]},ecoute=()=>{ferme2();prises=RELAIS.map(prise);prises.forEach(p=>p.va())};
 // l'ordre est le même partout : l'horloge du groupe d'abord, puis l'heure, puis l'identifiant
