@@ -4,7 +4,7 @@
 
 Apprends la gestion des identités et des accès en faisant le travail. Dix parcours, de vrais outils, des personnes et des entreprises fictives.
 
-**[Entrer dans l’immeuble](https://jorel-labs.github.io/inside-iam/)** ou [jouer une matinée de support](https://jorel-labs.github.io/inside-iam/simulation/) ([English](https://jorel-labs.github.io/inside-iam/en/)) ou [tenir en mode survie](https://jorel-labs.github.io/inside-iam/survie/)
+**[Entrer dans l’immeuble](https://jorel-labs.github.io/inside-iam/)** ou [jouer une matinée de support](https://jorel-labs.github.io/inside-iam/simulation/) ([English](https://jorel-labs.github.io/inside-iam/en/)), [tenir en mode survie](https://jorel-labs.github.io/inside-iam/survie/) ou [jouer à L’Intrus](https://jorel-labs.github.io/inside-iam/intrus/) à plusieurs
 
 ## Les parcours gratuits
 
