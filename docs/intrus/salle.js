@@ -1,9 +1,10 @@
-// La salle à distance. Chaque téléphone reçoit la même suite d'événements, dans le même ordre, et recalcule la partie.
-// Les événements sont chiffrés ici avec une clé qui reste après le # du lien : le relais (ntfy.sh) ne voit que du texte illisible.
+// La salle à distance. Chaque téléphone garde la même liste d'événements, triée de la même façon, et en recalcule la partie.
+// Les événements sont chiffrés ici avec une clé qui reste après le # du lien, puis signés : les relais Nostr publics
+// ne voient que du texte illisible. On écrit sur plusieurs relais à la fois : un seul suffit pour jouer.
 var SALLE=(()=>{
-const RELAIS=window.RELAIS_TEST||'https://ntfy.sh',MEM='intrus-salle',ICI=()=>location.href.split('#')[0];
-const b64=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),oct=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt()),nid=()=>b64(crypto.getRandomValues(new Uint8Array(6)));
-let A=null,R,cle,sujet,flux,vus,file,sale,dernier,sig='',vois=false,nonlus='';
+const RELAIS=window.RELAIS_TEST||['wss://relay.damus.io','wss://nos.lol','wss://relay.primal.net','wss://relay.snort.social','wss://relay.nostr.net'],GENRE=7368,H12=43200,sec=()=>Math.floor(Date.now()/1000),MEM='intrus-salle',ICI=()=>location.href.split('#')[0];
+const b64=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),oct=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt());
+let A=null,R,cle,sujet,prises=[],vus,file,sale,liste,mes,attend,lu,sig='',vois=false;
 const mem=()=>{try{const x=JSON.parse(localStorage.getItem(MEM));return x&&Date.now()-x.t<11*36e5?x:null}catch{return null}},range=x=>{try{x?localStorage.setItem(MEM,JSON.stringify(x)):localStorage.removeItem(MEM)}catch{}};
 // ---------- les règles : un état, une suite d'événements ----------
 const neuf=()=>({j:[],hote:null,ph:'salle',p:null,fil:[],vus:[],niv:1,n:0});
@@ -31,33 +32,43 @@ vote(d,m){const a=pj(d),b=pj(m.v);if(R.ph!=='vote'||!a||a.out||!b||b.out||a===b)
 clore(d){if(d===R.hote&&R.ph==='vote')compter()},
 devine(d,m){if(R.ph!=='devine'||R.p.dv!==d)return;const x=String(m.x||'').trim().slice(0,40);if(!x)return;dit(`${pj(d).nom} propose : « ${x} ».`);if(pareil(x,R.p.A,R.p.B))return fin('v');dit('Ce n’est pas ça.','r');apres()}};
 // ---------- le relais ----------
-async function ouvre(k){cle=await crypto.subtle.importKey('raw',oct(k),'AES-GCM',false,['encrypt','decrypt']);sujet='intrus'+b64(new Uint8Array(await crypto.subtle.digest('SHA-256',oct(k)))).replace(/[^a-zA-Z0-9]/g,'').slice(0,24)}
-async function envoie(t,x={}){const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},cle,new TextEncoder().encode(JSON.stringify({t,d:A.id,...x})))),u=new Uint8Array(12+c.length);u.set(iv);u.set(c,12);
- try{const r=await fetch(`${RELAIS}/${sujet}?firebase=no`,{method:'POST',body:b64(u)});if(r.status===429){info('Trop de messages d’un coup. Attends une minute et recommence.');return false}if(!r.ok)throw 0;info('');return true}catch{info('Pas de réseau. Ton message n’est pas parti.');return false}}
-const info=x=>{const y=$('#etat');if(y)y.textContent=x};
-function ecoute(){flux?.close();dernier=Date.now();const f=flux=new EventSource(`${RELAIS}/${sujet}/sse?since=all`);const bat=()=>dernier=Date.now();f.addEventListener('open',()=>{bat();info('')});f.addEventListener('keepalive',bat);
- f.onmessage=x=>{bat();file=file.then(()=>recu(x.data)).catch(()=>{})};f.onerror=()=>{if(A&&f===flux)info('Connexion perdue. Je réessaie…')}}
-async function recu(t){const m=JSON.parse(t);if(!A||m.event!=='message'||vus.has(m.id))return;vus.add(m.id);const u=oct(m.message),v=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},cle,u.slice(12)))),av=R.n,mien=tour()===A.id;
- if(Object.hasOwn(EV,v.t))EV[v.t](v.d,v);if(R.n!==av)vois=false;if(!mien&&tour()===A.id&&Date.now()/1000-m.time<20)navigator.vibrate?.(200);if(A.pret&&v.t==='retire'&&v.v===A.id&&!jo(A.id))A.pret=false;clearTimeout(sale);sale=setTimeout(peint,25)}
-setInterval(()=>{if(A&&flux&&(flux.readyState===2||Date.now()-dernier>1e5))ecoute()},5e3);
-document.addEventListener('visibilitychange',()=>{if(!A)return;if(document.hidden){if(vois){vois=false;peint()}}else if(flux)ecoute()});
+async function ouvre(k){cle=await crypto.subtle.importKey('raw',oct(k),'AES-GCM',false,['encrypt','decrypt']);sujet='intrus-'+b64(new Uint8Array(await crypto.subtle.digest('SHA-256',oct(k)))).slice(0,32)}
+const info=x=>{const y=$('#etat');if(y)y.textContent=x},ouverte=()=>prises.some(p=>p.w?.readyState===1);
+async function envoie(t,x={}){const ici=A,iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},cle,new TextEncoder().encode(JSON.stringify({t,c:1+liste.reduce((m,y)=>Math.max(m,y.v.c),0),...x})))),u=new Uint8Array(12+c.length);u.set(iv);u.set(c,12);
+ const s=sec(),ev=SIGNE.signe(A.sk,{kind:GENRE,created_at:s,tags:[['x',sujet],['expiration',String(s+H12)]],content:b64(u)});mes.push(ev);
+ const bon=await new Promise(f=>{let non=0;attend.set(ev.id,ok=>{if(ok)f(true);else if(++non>=RELAIS.length)f(false)});setTimeout(()=>f(false),8e3);prises.forEach(p=>p.dis(['EVENT',ev]))});
+ if(A!==ici)return false;attend.delete(ev.id);if(bon){info('');recu(ev);return true}mes=mes.filter(y=>y!==ev);info('Pas de réseau. Ton message n’est pas parti.');return false}
+function prise(url){const p={w:null,essai:0,mort:false,dis(x){if(p.w?.readyState===1)p.w.send(JSON.stringify(x))},
+ va(){if(p.mort)return;clearTimeout(p.h);const w=p.w=new WebSocket(url);let lot=0,vieux=0,neufs=0,pages=false;const demande=jusque=>{lot=0;neufs=0;vieux=sec();p.dis(['REQ','s',{kinds:[GENRE],'#x':[sujet],since:sec()-H12,...(jusque?{until:jusque}:{}),limit:500}])};
+  w.onopen=()=>{p.essai=0;demande();if(lu)info('');mes.filter(y=>y.created_at>sec()-120).forEach(y=>p.dis(['EVENT',y]))};
+  w.onmessage=m=>{let d;try{d=JSON.parse(m.data)}catch{return}if(d[0]==='EVENT'&&d[2]){lot++;if(!vus.has(d[2].id))neufs++;vieux=Math.min(vieux,d[2].created_at);recu(d[2])}
+   else if(d[0]==='OK')attend.get(d[1])?.(d[2]===true||/^duplicate/.test(d[3]||''));
+   else if(d[0]==='EOSE'){if(d[1]==='s'){if(lot>=90&&neufs){pages=true;return demande(vieux)}if(pages){p.dis(['CLOSE','s']);p.dis(['REQ','d',{kinds:[GENRE],'#x':[sujet],since:sec()-600}])}}file=file.then(()=>{if(!lu){lu=true;info('');peint()}})}};
+  w.onclose=()=>{if(p.w!==w||p.mort)return;if(!ouverte())info('Connexion perdue. Je réessaie…');p.h=setTimeout(p.va,Math.min(2e4,1500*2**p.essai++))}},
+ fin(){p.mort=true;clearTimeout(p.h);try{p.w?.close()}catch{}}};return p}
+const ferme2=()=>{prises.forEach(p=>p.fin());prises=[]},ecoute=()=>{ferme2();prises=RELAIS.map(prise);prises.forEach(p=>p.va())};
+// l'ordre est le même partout : l'horloge du groupe d'abord, puis l'heure, puis l'identifiant
+const avant=(a,b)=>a.v.c-b.v.c||a.s-b.s||(a.id<b.id?-1:1);
+function recu(ev){const ici=A;if(!A||vus.has(ev.id)||ev.kind!==GENRE)return;vus.add(ev.id);file=file.then(async()=>{const u=oct(ev.content),v=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},cle,u.slice(12))));if(A!==ici||!Object.hasOwn(EV,v.t)||!Number.isSafeInteger(v.c))return;liste.push({v,d:ev.pubkey.slice(0,16),s:ev.created_at,id:ev.id});clearTimeout(sale);sale=setTimeout(refait,30)}).catch(()=>{})}
+function refait(){if(!A)return;const n=R.n,mien=tour()===A.id;liste.sort(avant);R=neuf();for(const y of liste)try{EV[y.v.t](y.d,y.v)}catch{}if(R.n!==n)vois=false;if(lu&&!mien&&tour()===A.id)navigator.vibrate?.(200);peint()}
+let parti=0;document.addEventListener('visibilitychange',()=>{if(!A||!sujet)return;if(document.hidden){parti=Date.now();if(vois){vois=false;peint()}}else if(Date.now()-parti>2e4||!ouverte())ecoute()});addEventListener('online',()=>{if(A&&sujet)ecoute()});
 // ---------- l'écran ----------
 // quand le clavier s'ouvre, la salle se réduit à la partie visible
 const vv=window.visualViewport,haut=()=>{if(!vv||vv.scale>1.05)return;document.documentElement.style.setProperty('--h',vv.height+'px');if(A?.pret){scrollTo(0,0);const f=$('#fil');if(f)f.scrollTop=f.scrollHeight}};vv?.addEventListener('resize',haut);
 const moi=()=>jo(A.id),lien=()=>ICI()+'#s='+A.cle,av=(i,k)=>tete(i,k);
-async function entre(k,id){A={cle:k,id:id||nid(),pret:false};R=neuf();vus=new Set;file=Promise.resolve();sig='';vois=false;history.replaceState(null,'','#s='+k);dessine();try{await ouvre(k)}catch{A.faux=true;return dessine()}ecoute()}
+async function entre(k,sk){sk=sk||SIGNE.neuve();A={cle:k,sk,id:SIGNE.publique(sk).slice(0,16),pret:false};R=neuf();vus=new Set;file=Promise.resolve();liste=[];mes=[];attend=new Map;lu=false;sujet=null;sig='';vois=false;history.replaceState(null,'','#s='+k);dessine();try{await ouvre(k)}catch{A.faux=true;return dessine()}ecoute()}
 function cadre(){m.innerHTML=`<div class="sa"><div class="sh"><div id="mot"></div><button data-s="menu" id="bm" aria-expanded="false" aria-controls="menu">Options</button></div><div id="menu" hidden></div><div id="gens"></div><div id="fil" role="log" aria-live="polite" tabindex="0" aria-label="Discussion"></div><p id="etat" role="status"></p><div id="act"></div><form id="fo"><label class="sr" for="tx">Ton message</label><input id="tx" autocomplete="off" enterkeyhint="send"><button class="en" aria-label="Envoyer">Envoyer</button></form></div>`;$('#fo').onsubmit=async x=>{x.preventDefault();const y=$('#tx'),v=y.value.trim();if(!v||y.dataset.att)return;const t=R.ph==='devine'&&R.p.dv===A.id?'devine':tour()===A.id?'ind':'chat';
   if(t==='ind'&&R.p&&contient(v,monMot()))return info('Ne dis pas ton mot ! Trouve un autre indice.');y.dataset.att=1;if(await envoie(t,{x:v}))y.value='';delete y.dataset.att}}
 const monMot=()=>{const x=pj(A.id);return x?x.r==='e'?R.p.A:x.r==='i'?R.p.B:'':''},contient=(v,w)=>{const a=plat(v),b=plat(w);return b.length>2&&a.includes(b)};
 function dessine(){document.body.className=A&&A.pret?'salle':'joueurs';$('#quit').hidden=!!(A&&A.pret);if(A.faux){m.innerHTML='<h1>Ce lien est incomplet</h1><p>Demande qu’on te le renvoie, et touche-le sans le recopier à la main.</p><button class="b" data-s="dehors">Ouvrir le jeu</button>';return}
- if(!A.pret){const plein=R.j.length>=10;m.innerHTML=`<h1>${A.cree?'Ta salle':'Une salle t’attend'}</h1><p id="qui"></p><label class="la" for="nom">Ton prénom ou un surnom</label><input id="nom" maxlength="14" autocomplete="off" autocapitalize="words" enterkeyhint="go" value="${e(mem()?.nom||S.noms[0]||'')}"><div class="bas"><button class="b" data-s="entrer">${A.cree?'Créer la salle':'Entrer dans la salle'}</button></div><p id="etat" role="status"></p><p class="pt">Pas de compte. Les messages sont chiffrés sur ton téléphone et passent par ntfy.sh, un service gratuit, qui les efface après 12 heures environ.</p>`;qui();return}
- cadre();sig='';peint()}
-const qui=()=>{const q=$('#qui');if(q)q.textContent=A.cree?'Tu recevras un lien à envoyer à tes amis.':R.j.length?'Déjà là : '+R.j.map(x=>x.nom).join(', ')+'.':'Connexion à la salle…'};
-function peint(){if(!A)return;if(!A.pret){if(moi()){A.pret=true;range({cle:A.cle,id:A.id,nom:moi().nom,t:Date.now()});return dessine()}if($('#fil')){range(null);A=null;flux.close();flux=null;history.replaceState(null,'',location.pathname);va('accueil');return}return qui()}
+ if(!A.pret){const plein=R.j.length>=10;m.innerHTML=`<h1>${A.cree?'Ta salle':'Une salle t’attend'}</h1><p id="qui"></p><label class="la" for="nom">Ton prénom ou un surnom</label><input id="nom" maxlength="14" autocomplete="off" autocapitalize="words" enterkeyhint="go" value="${e(mem()?.nom||S.noms[0]||'')}"><div class="bas"><button class="b" data-s="entrer">${A.cree?'Créer la salle':'Entrer dans la salle'}</button></div><p id="etat" role="status"></p><p class="pt">Pas de compte. Les messages sont chiffrés sur ton téléphone. Ils passent par des relais publics qui ne peuvent pas les lire, et le jeu leur demande de les effacer après 12 heures.</p>`;qui();return}
+ cadre();sig='';A.fil=null;peint()}
+const qui=()=>{const q=$('#qui');if(q)q.textContent=A.cree?'Tu recevras un lien à envoyer à tes amis.':!lu?'Connexion à la salle…':R.j.length?'Déjà là : '+R.j.map(x=>x.nom).join(', ')+'.':'Il n’y a personne ici. La salle a peut-être plus de 12 heures : crée-en une nouvelle.'};
+function peint(){if(!A)return;if(A.pret&&!moi()){range(null);return dehors()}if(!A.pret){if(!moi())return qui();A.pret=true;range({cle:A.cle,sk:A.sk,nom:moi().nom,t:Date.now()});return dessine()}
  const p=R.p,h=R.hote===A.id,x=pj(A.id),vivant=x&&!x.out,jeu=enjeu(),t=tour();
  $('#mot').innerHTML=!jeu?`<b>${R.ph==='fin'?'Partie terminée':'La salle'}</b>`:!x?'<b>Tu joueras à la prochaine partie</b>':vois?`<button data-s="cache" class="mo">${x.r==='v'?'<b>Pas de badge : tu n’as pas de mot</b>':`<b>${e(monMot())}</b>`}<span>Cacher</span></button>`:'<button data-s="voir" class="mo"><b>Mon mot secret</b><span>Voir</span></button>';
  const g=jeu?p.j:R.j;$('#gens').innerHTML=g.map(y=>{const z=jeu&&y.out;return `<div class="${z?'ou':''}${t===y.id||R.ph==='devine'&&p.dv===y.id?' la':''}">${av(y.i,z?'sad':'smile')}<span>${e(y.nom)}${y.id===A.id?' (toi)':''}</span><small>${z?'sorti':R.ph==='vote'?p.v[y.id]?'a voté':'réfléchit':t===y.id?'parle':!jeu?(jo(y.id)?.pts||0)+' pt'+((jo(y.id)?.pts||0)>1?'s':''):''}</small></div>`}).join('');
- const f=$('#fil'),bas=f.scrollHeight-f.scrollTop-f.clientHeight<80,n=f.childElementCount;if(R.fil.length<n)f.innerHTML='';R.fil.slice(f.childElementCount).forEach(y=>f.insertAdjacentHTML('beforeend',y.d?`<div class="me ${y.d===A.id?'mi':''} ${y.k==='i'?'in':''}">${av(y.i)}<p><b>${e(y.nom)}${y.k==='i'?', indice':''}</b>${e(y.x)}</p></div>`:`<p class="sy ${y.k}">${e(y.x)}</p>`));if(bas||R.fil.at(-1)?.d===A.id)f.scrollTop=f.scrollHeight;
+ const f=$('#fil'),bas=f.scrollHeight-f.scrollTop-f.clientHeight<80,n=f.childElementCount;const cl=R.fil.map(y=>y.k+(y.d||'')+y.x);let q=0;while(q<n&&q<cl.length&&A.fil?.[q]===cl[q])q++;while(f.childElementCount>q)f.lastChild.remove();A.fil=cl;const neufs=R.fil.length>q;R.fil.slice(q).forEach(y=>f.insertAdjacentHTML('beforeend',y.d?`<div class="me ${y.d===A.id?'mi':''} ${y.k==='i'?'in':''}">${av(y.i)}<p><b>${e(y.nom)}${y.k==='i'?', indice':''}</b>${e(y.x)}</p></div>`:`<p class="sy ${y.k}">${e(y.x)}</p>`));if(neufs&&(bas||R.fil.at(-1)?.d===A.id))f.scrollTop=f.scrollHeight;
  let a='';const nomt=i=>e(pj(i)?.nom||'');
  if(R.ph==='salle'||R.ph==='fin'){if(R.ph==='fin')a+=`<div class="du"><div><p>Employés</p><b>${e(p.A)}</b></div><div><p>Intrus</p><b>${e(p.B)}</b></div></div><details><summary>Quelle est la différence ?</summary><p>${e(p.d)}</p></details>`;
   if(R.ph==='salle')a+=`<button class="b ${h&&R.j.length>2?'c':''}" data-s="inviter">Inviter des amis</button>`;
@@ -71,11 +82,11 @@ function peint(){if(!A)return;if(!A.pret){if(moi()){A.pret=true;range({cle:A.cle
  if(!$('#menu').hidden)menu()}
 function menu(){const h=R.hote===A.id;$('#menu').innerHTML=`<button data-s="inviter">Inviter des amis</button>${h&&(R.ph==='ind'||R.ph==='devine')?`<button data-s="saute">Passer le tour de ${e(pj(R.ph==='ind'?tour():R.p.dv).nom)}</button>`:''}${h&&R.ph==='ind'?'<button data-s="avote">Voter maintenant</button>':''}${h&&R.ph==='vote'?'<button data-s="clore">Clore le vote sans attendre</button>':''}${h?R.j.filter(y=>y.id!==A.id).map(y=>`<button data-s="retire" data-v="${y.id}">Retirer ${e(y.nom)}</button>`).join(''):'<button data-s="main">Organiser à la place de '+e(jo(R.hote)?.nom||'')+'</button>'}<button data-s="quitte">Quitter la salle</button>`}
 const ferme=()=>{const y=$('#menu');if(y){y.hidden=true;y.innerHTML='';$('#bm').setAttribute('aria-expanded','false')}},une=async(b,f)=>{if(b.disabled)return;b.disabled=true;try{await f()}finally{b.disabled=false}};
-function dehors(){A=null;flux?.close();flux=null;history.replaceState(null,'',location.pathname);va('accueil')}
+function dehors(){A=null;ferme2();history.replaceState(null,'',location.pathname);va('accueil')}
 const CL={
 creer(){entre(b64(crypto.getRandomValues(new Uint8Array(16))));A.cree=true;dessine();compte('intrus-salle','salle L’Intrus créée')},
-revenir(){const x=mem();if(x)entre(x.cle,x.id)},dehors,
-async entrer(b){const n=$('#nom').value.trim();if(!n)return $('#nom').focus();if(!A.cree&&R.j.length>=10)return info('La salle est pleine : 10 joueurs au plus.');await envoie('join',{nom:n})},
+revenir(){const x=mem();if(x)entre(x.cle,x.sk)},dehors,
+async entrer(b){const n=$('#nom').value.trim();if(!n)return $('#nom').focus();if(!A.cree&&!lu)return info('Attends une seconde, je me connecte à la salle.');if(!A.cree&&R.j.length>=10)return info('La salle est pleine : 10 joueurs au plus.');await envoie('join',{nom:n})},
 async inviter(){ferme();const x={text:'Viens jouer à L’Intrus avec moi : '+lien()};if(navigator.share){try{await navigator.share(x)}catch{}}else try{await navigator.clipboard.writeText(x.text);info('Invitation copiée. Colle-la dans votre groupe.')}catch{prompt('Copie ce lien :',lien())}},
 voir(){vois=true;peint()},cache(){vois=false;peint()},menu(){const y=$('#menu');y.hidden=!y.hidden;$('#bm').setAttribute('aria-expanded',!y.hidden);if(!y.hidden)menu()},
 niv(b){A.niv=+b.dataset.v;peint()},
@@ -85,6 +96,6 @@ async retire(b){await envoie('retire',{v:b.dataset.v})},
 async quitte(){if(!await envoie('quitte'))return;range(null);dehors()}};
 document.addEventListener('click',x=>{const b=x.target.closest('[data-s]');if(!b){if(A&&!x.target.closest('#menu'))ferme();return}const k=b.dataset.s;if(['avote','clore','saute','main','retire'].includes(k))ferme();une(b,()=>CL[k](b))});
 document.addEventListener('keydown',x=>{if(x.key==='Enter'&&x.target.id==='nom')$('[data-s=entrer]').click();if(x.key==='Escape')ferme()});
-const depuis=()=>{const h=location.hash.match(/^#s=([\w-]{22})$/);if(h){if(A?.cle===h[1])return true;const x=mem();entre(h[1],x?.cle===h[1]?x.id:null);return true}if(location.hash.startsWith('#s=')){A={faux:true};dessine();return true}return false};
+const depuis=()=>{const h=location.hash.match(/^#s=([\w-]{22})$/);if(h){if(A?.cle===h[1])return true;const x=mem();entre(h[1],x?.cle===h[1]?x.sk:null);return true}if(location.hash.startsWith('#s=')){A={faux:true};dessine();return true}return false};
 addEventListener('hashchange',depuis);
 return{get ouverte(){return !!A},depuis,dessine:()=>dessine(),dehors,mem,etat:()=>({R,A})}})();
