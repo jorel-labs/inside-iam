@@ -1,4 +1,5 @@
 // Les paires de mots : [niveau, mot A, mot B, la différence]. Le niveau 1 se joue sans rien connaître à l'IAM.
+// Une salle en cours cite le numéro d'une paire : ajouter à la fin, ne pas changer l'ordre.
 const MOTS=[
 [1,'Mot de passe','Code PIN','Le code PIN débloque seulement ton appareil ou ta carte. Le mot de passe ouvre un compte depuis n’importe où, donc il doit être plus long.'],
 [1,'Badge','Clé','Un badge porte ton nom et se coupe à distance. Une clé perdue ouvre encore la porte, et on ne sait pas qui l’a utilisée.'],
