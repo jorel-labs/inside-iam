@@ -166,5 +166,5 @@ function guide(){const T=Object.values(SC.tk),n=T.length;$('guide').innerHTML=`<
 function montre(){fenetre();for(const e of ['accueil','poste','bilan','guide'])$(e).hidden=S.ecran!==e;$('debat').hidden=true;if(S.ecran==='accueil')accueil();if(S.ecran==='guide'){guide();scrollTo(0,0)}if(S.ecran==='poste'){$('heure').textContent=hm();dessine()}if(S.ecran==='bilan')bilan()}
 for(const k of ['awa','victor','ines','salma','paul','karim'])for(const x of ['smile','happy','wow','sad'])new Image().src=im(k,x);
 const H=window.claude?.hot;H?.snapshot?.(()=>({...S,_l:lang}));
-const go=d=>{if(d?.ecran&&SCENES[d.scen]){lang=d._l||lang;S={...S0(),...d};SC=SCENES[S.scen](L)}montre()};H?.ready?H.ready(go):go(H?.data);
+const go=d=>{if(d?.ecran&&SCENES[d.scen]){lang=d._l||lang;S={...S0(),...d};SC=SCENES[S.scen](L)}else{const q=new URLSearchParams(location.search).get('matinee');if(q&&Object.hasOwn(SCENES,q)){S.scen=q;SC=SCENES[q](L)}}montre()};H?.ready?H.ready(go):go(H?.data);
 }
